@@ -1,0 +1,38 @@
+# Local credentials and runtime state
+config.yaml
+.env
+.env.*
+!.env.example
+.devagent/*
+!.devagent/config.yaml.example
+
+# Local design and publishing notes
+docs/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Build outputs
+build/
+dist/
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local diagnostics
+logs/
+*.log
+example-com-snapshot.md
