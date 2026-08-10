@@ -1,4 +1,12 @@
-from devagent.terminal_driver import ReducedMouseWindowsDriver
+import os
+
+import pytest
+
+
+pytestmark = pytest.mark.skipif(os.name != "nt", reason="Windows terminal driver only")
+
+if os.name == "nt":
+    from devagent.terminal_driver import ReducedMouseWindowsDriver
 
 
 def test_reduced_mouse_driver_keeps_wheel_without_motion_tracking() -> None:
