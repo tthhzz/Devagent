@@ -137,7 +137,6 @@ def test_prompt_contains_all_phases():
     not os.environ.get("DEVAGENT_TEST_API_KEY"),
     reason="DEVAGENT_TEST_API_KEY not set"
 )
-@pytest.mark.timeout(120)
 def test_e2e_consolidation_merges_duplicates():
     api_key = os.environ["DEVAGENT_TEST_API_KEY"]
     base_url = os.environ.get("DEVAGENT_TEST_BASE_URL", "https://api.minimaxi.com/v1")
