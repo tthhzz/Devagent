@@ -68,6 +68,14 @@ class TaskUpdateTool(Tool):
         if task is None:
             return ToolResult(output=f"Task '{p.task_id}' not found", is_error=True)
 
+        self._team_manager.record_event(
+            self._team_name,
+            "task_updated",
+            task_id=task.id,
+            status=task.status,
+            assignee=task.assignee,
+        )
+
         changes: list[str] = []
         if p.status:
             changes.append(f"status → {p.status}")

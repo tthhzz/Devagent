@@ -36,3 +36,4 @@ Thumbs.db
 logs/
 *.log
 example-com-snapshot.md
+/api.py

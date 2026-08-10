@@ -333,9 +333,10 @@ class SessionMeta:
             "created_at": self.created_at.isoformat(),
             "last_active": self.last_active.isoformat(),
         }
-        path.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp = path.with_suffix(path.suffix + ".tmp")
+        temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(path)
 
     @classmethod
     def load(cls, path: Path) -> SessionMeta | None:
@@ -490,6 +491,8 @@ class SessionManager:
         metas: list[SessionMeta] = []
         for meta_path in self._sessions_dir.glob("*.meta"):
             meta = SessionMeta.load(meta_path)
+            if meta is None:
+                meta = self._recover_meta(meta_path.stem)
             if meta is not None:
                 metas.append(meta)
         metas.sort(key=lambda m: m.last_active, reverse=True)
@@ -503,6 +506,8 @@ class SessionManager:
             return None
 
         meta = SessionMeta.load(meta_path)
+        if meta is None:
+            meta = self._recover_meta(session_id)
         if meta is None:
             return None
 
@@ -544,6 +549,42 @@ class SessionManager:
             messages=messages,
             last_active=meta.last_active,
         )
+
+    def _recover_meta(self, session_id: str) -> SessionMeta | None:
+        jsonl_path = self._sessions_dir / f"{session_id}.jsonl"
+        if not jsonl_path.is_file():
+            return None
+        records: list[SessionRecord] = []
+        try:
+            for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+                record = SessionRecord.from_jsonl(line)
+                if record is not None:
+                    records.append(record)
+        except OSError:
+            return None
+        if not records:
+            return None
+        first = records[0].timestamp
+        last = records[-1].timestamp
+        title = ""
+        for record in records:
+            if record.type == RecordType.USER and isinstance(record.content, str):
+                text = record.content.strip()
+                if text and not text.startswith("<system-reminder>"):
+                    title = text[:TITLE_MAX_LENGTH]
+                    break
+        meta = SessionMeta(
+            id=session_id,
+            title=title,
+            message_count=sum(
+                1 for record in records
+                if record.type in {RecordType.USER, RecordType.ASSISTANT}
+            ),
+            created_at=first,
+            last_active=last,
+        )
+        meta.save(self._sessions_dir / f"{session_id}.meta")
+        return meta
 
     def delete(self, session_id: str) -> bool:
         jsonl_path = self._sessions_dir / f"{session_id}.jsonl"

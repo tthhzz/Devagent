@@ -134,8 +134,8 @@ class SkillLoader:
         )
 
     def _load_builtins(self) -> list[SkillDef]:
-        """内置 skill 已移除，返回空列表。"""
-        return []
+        builtin_dir = Path(__file__).parent / "builtins"
+        return self._scan_directory(builtin_dir, "builtin")
 
 
     def get(self, name: str) -> SkillDef | None:

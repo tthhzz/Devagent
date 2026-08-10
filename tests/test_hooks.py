@@ -252,8 +252,10 @@ class TestCommandExecutor:
     @pytest.mark.asyncio
     async def test_timeout(self):
         from devagent.hooks.executors import execute_command
+        import os
 
-        action = Action(type="command", command="sleep 10", timeout=1)
+        command = "ping -n 10 127.0.0.1 >NUL" if os.name == "nt" else "sleep 10"
+        action = Action(type="command", command=command, timeout=1)
         ctx = HookContext()
         result = await execute_command(action, ctx)
         assert result.success is False

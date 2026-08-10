@@ -75,6 +75,7 @@ def test_deleting_one_of_two_teams_should_not_restore_full_tools():
         assert agent.coordinator_mode is True
         restricted_names = {t.name for t in agent.registry.list_tools()}
         assert "WriteFile" not in restricted_names
+        assert {"TaskCreate", "TaskGet", "TaskList", "TaskUpdate"} <= restricted_names
 
         r2 = asyncio.run(create.execute(TeamCreateParams(team_name="coordbug2")))
         assert not r2.is_error

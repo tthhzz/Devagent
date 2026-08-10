@@ -117,7 +117,9 @@ class Mailbox:
             ensure_ascii=False,
             indent=2,
         )
-        path.write_text(data, encoding="utf-8")
+        temp = path.with_suffix(path.suffix + ".tmp")
+        temp.write_text(data, encoding="utf-8")
+        temp.replace(path)
 
     # ── public API ───────────────────────────────────────────────
 

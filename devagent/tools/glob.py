@@ -24,9 +24,14 @@ class Glob(Tool):
     category = "read"
     is_concurrency_safe = True
 
+    def __init__(self, work_dir: str | None = None) -> None:
+        self.work_dir = work_dir
+
 
     async def execute(self, params: Params) -> ToolResult:
         base = Path(params.path)
+        if self.work_dir and not base.is_absolute():
+            base = Path(self.work_dir) / base
         if not base.exists():
             return ToolResult(output=f"Error: path not found: {params.path}", is_error=True)
 

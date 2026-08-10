@@ -79,6 +79,8 @@ COORDINATOR_MODE_ALLOWED_TOOLS: frozenset[str] = frozenset({
     "SyntheticOutput",
     "TeamCreate",
     "TeamDelete",
+    "TeamStatus",
+    "TeamControl",
     "ReadFile",
     "Glob",
     "Grep",
@@ -147,7 +149,10 @@ def build_teammate_tools(
     agent_name: str,
     backend_type: str,
     definition: AgentDef | None = None,
+    worktree_path: str = "",
+    parent_repo_path: str = "",
 ) -> ToolRegistry:
+    import copy
     from devagent.teams.models import BackendType
     from devagent.tools.send_message import SendMessageTool
     from devagent.tools.task_create import TaskCreateTool
@@ -156,16 +161,31 @@ def build_teammate_tools(
     from devagent.tools.task_update import TaskUpdateTool
 
     if backend_type == BackendType.IN_PROCESS.value:
-        all_tools = {t.name: t for t in parent_registry.list_tools()}
+        # Teammates must not share mutable tool instances with the lead. In
+        # particular, relative paths and Bash cwd have to bind to the assigned
+        # worktree rather than the main process cwd.
+        all_tools = {t.name: copy.copy(t) for t in parent_registry.list_tools()}
         filtered = {
             name: tool
             for name, tool in all_tools.items()
             if name in IN_PROCESS_TEAMMATE_ALLOWED_TOOLS
         }
     else:
-        filtered = {t.name: t for t in parent_registry.list_tools()}
+        filtered = {t.name: copy.copy(t) for t in parent_registry.list_tools()}
         filtered.pop("TeamCreate", None)
         filtered.pop("TeamDelete", None)
+
+    # A team member is already provisioned in an isolated worktree. Allowing
+    # Enter/ExitWorktree creates nested sessions and can silently redirect
+    # writes back to the main checkout.
+    filtered.pop("EnterWorktree", None)
+    filtered.pop("ExitWorktree", None)
+
+    for tool in filtered.values():
+        if worktree_path and hasattr(tool, "work_dir"):
+            tool.work_dir = worktree_path
+        if tool.name == "Bash" and parent_repo_path:
+            tool.protected_roots = [__import__("pathlib").Path(parent_repo_path).resolve()]
 
     # 应用 agent 定义中的工具限制
     if definition is not None:

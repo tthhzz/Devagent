@@ -141,7 +141,11 @@ class ToolRegistry:
         return schemas
 
 
-def create_default_registry(file_cache: FileCache | None = None, file_history: Any = None) -> ToolRegistry:
+def create_default_registry(
+    file_cache: FileCache | None = None,
+    file_history: Any = None,
+    work_dir: str = ".",
+) -> ToolRegistry:
     from devagent.tools.bash import Bash
     from devagent.tools.edit_file import EditFile
     from devagent.tools.file_state_cache import FileStateCache
@@ -149,14 +153,19 @@ def create_default_registry(file_cache: FileCache | None = None, file_history: A
     from devagent.tools.grep import Grep
     from devagent.tools.read_file import ReadFile
     from devagent.tools.write_file import WriteFile
+    from devagent.tools.network import DownloadResource, FetchURL
+    from devagent.tools.task_checkpoint import TaskCheckpoint
 
     file_state_cache = FileStateCache()
 
     registry = ToolRegistry()
-    registry.register(ReadFile(file_cache=file_cache, file_state_cache=file_state_cache))
-    registry.register(WriteFile(file_cache=file_cache, file_history=file_history, file_state_cache=file_state_cache))
-    registry.register(EditFile(file_cache=file_cache, file_history=file_history, file_state_cache=file_state_cache))
-    registry.register(Bash())
-    registry.register(Glob())
-    registry.register(Grep())
+    registry.register(ReadFile(file_cache=file_cache, file_state_cache=file_state_cache, work_dir=work_dir))
+    registry.register(WriteFile(file_cache=file_cache, file_history=file_history, file_state_cache=file_state_cache, work_dir=work_dir))
+    registry.register(EditFile(file_cache=file_cache, file_history=file_history, file_state_cache=file_state_cache, work_dir=work_dir))
+    registry.register(Bash(work_dir=work_dir))
+    registry.register(Glob(work_dir=work_dir))
+    registry.register(Grep(work_dir=work_dir))
+    registry.register(FetchURL())
+    registry.register(DownloadResource(work_dir))
+    registry.register(TaskCheckpoint(work_dir))
     return registry

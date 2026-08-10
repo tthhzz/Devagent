@@ -150,14 +150,11 @@ class TestSubstituteArguments:
 # ---------------------------------------------------------------------------
 
 class TestSkillLoader:
-    def test_load_builtins_empty(self) -> None:
-        """内置 skill 已移除，load_all 不再返回内置 skill。"""
+    def test_loads_supported_builtins(self) -> None:
         loader = SkillLoader("/nonexistent")
         skills = loader.load_all()
-        assert "commit" not in skills
-        assert "review" not in skills
-        assert "test" not in skills
-        assert "backend-interview" not in skills
+        assert "fix-and-verify" in skills
+        assert "long-task-research" in skills
 
     def test_project_overrides_builtin(self, tmp_path: Path) -> None:
         skills_dir = tmp_path / ".devagent" / "skills"
@@ -176,12 +173,11 @@ class TestSkillLoader:
         assert skills["commit"].description == "Custom commit"
         assert "Custom prompt" in skills["commit"].prompt_body
 
-    def test_catalog_empty_without_project_skills(self) -> None:
-        """无项目/用户 skill 且内置已移除时，catalog 为空。"""
+    def test_catalog_contains_builtins_without_project_skills(self) -> None:
         loader = SkillLoader("/nonexistent")
         loader.load_all()
-        catalog = loader.get_catalog()
-        assert catalog == []
+        names = {name for name, _ in loader.get_catalog()}
+        assert names == {"fix-and-verify", "long-task-research"}
 
     def test_get_returns_none_for_removed_builtins(self) -> None:
         """内置 skill 已移除，get 返回 None。"""

@@ -81,10 +81,28 @@ class TaskManager:
             return
 
         try:
+            def record_event(event: dict[str, Any]) -> None:
+                if bg.agent.team_name and bg.agent._team_manager:
+                    bg.agent._team_manager.record_event(
+                        bg.agent.team_name,
+                        "agent_event",
+                        agent_id=bg.agent.agent_id,
+                        member=bg.name,
+                        payload=event,
+                    )
+
             if fork_conversation is not None:
-                result = await bg.agent.run_to_completion("", fork_conversation)
+                result = await bg.agent.run_to_completion("", fork_conversation, event_callback=record_event)
             else:
-                result = await bg.agent.run_to_completion(bg.task)
+                from devagent.conversation import ConversationManager
+                from devagent.teams.transcript import save_transcript
+
+                conversation = ConversationManager()
+                result = await bg.agent.run_to_completion(
+                    bg.task, conversation, event_callback=record_event
+                )
+                if bg.agent.team_name:
+                    save_transcript(bg.agent.team_name, bg.agent.agent_id, conversation)
             bg.result = result
             bg.status = "completed"
 
@@ -98,17 +116,31 @@ class TaskManager:
                         content=f"[idle] {bg.name}: completed initial task",
                         summary=f"{bg.name} idle",
                     )
-                    mailbox.write("lead", msg)
+                    team = bg.agent._team_manager.get_team(bg.agent.team_name)
+                    lead_id = team.lead_agent_id if team else "lead"
+                    mailbox.write(lead_id, msg)
 
-                    for _ in range(60):
+                    bg.status = "idle"
+                    bg.agent._team_manager.update_member(
+                        bg.agent.team_name, bg.name, status="idle", is_active=False
+                    )
+
+                    while True:
                         await asyncio.sleep(1)
                         msgs = mailbox.consume(bg.agent.agent_id)
                         if not msgs:
                             continue
+                        if any(m.message_type == "shutdown_request" or m.content.strip().startswith("[shutdown]") for m in msgs):
+                            bg.status = "completed"
+                            break
+                        bg.status = "running"
+                        bg.agent._team_manager.update_member(
+                            bg.agent.team_name, bg.name, status="running", is_active=True
+                        )
                         prompt = "\n\n".join(
                             f"[Message from {m.from_agent}] {m.content}" for m in msgs
                         )
-                        result = await bg.agent.run_to_completion(prompt)
+                        result = await bg.agent.run_to_completion(prompt, event_callback=record_event)
                         bg.result = result
                         msg = create_message(
                             from_agent=bg.name,
@@ -116,11 +148,15 @@ class TaskManager:
                             content=f"[idle] {bg.name}: completed follow-up",
                             summary=f"{bg.name} idle",
                         )
-                        mailbox.write("lead", msg)
+                        mailbox.write(lead_id, msg)
+                        bg.status = "idle"
+                        bg.agent._team_manager.update_member(
+                            bg.agent.team_name, bg.name, status="idle", is_active=False
+                        )
 
         except asyncio.CancelledError:
-            bg.status = "cancelled"
-            bg.result = "Task was cancelled"
+            bg.status = "interrupted" if bg.agent.team_name else "cancelled"
+            bg.result = "Task process was interrupted" if bg.agent.team_name else "Task was cancelled"
         except Exception as e:
             log.error("Background task %s failed: %s", task_id, e)
             bg.status = "failed"
@@ -130,6 +166,12 @@ class TaskManager:
             bg.progress.input_tokens = bg.agent.total_input_tokens
             bg.progress.output_tokens = bg.agent.total_output_tokens
             self._async_tasks.pop(task_id, None)
+            if bg.agent.team_name and bg.agent._team_manager:
+                bg.agent._team_manager.finish_member(
+                    bg.agent.agent_id,
+                    bg.status,
+                    bg.result if bg.status in {"failed", "cancelled"} else "",
+                )
             await self._notify_queue.put(task_id)
 
 

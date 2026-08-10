@@ -9,6 +9,31 @@ from devagent.commands.registry import Command, CommandContext, CommandType
 from devagent.conversation import ConversationManager
 
 
+def _saved_sessions(sm, limit: int = 15):
+    """Return resumable sessions, excluding the empty session made at startup."""
+    return [meta for meta in sm.list() if meta.message_count > 0][:limit]
+
+
+def _short_session_id(session_id: str) -> str:
+    """Use the random suffix as a human-friendly id (for example ``b1c8``)."""
+    return session_id.rsplit("_", 1)[-1]
+
+
+def _resolve_session_id(sm, value: str) -> str | None:
+    """Resolve a displayed index, full id, or unique short id."""
+    sessions = _saved_sessions(sm)
+    if value.isdigit():
+        index = int(value) - 1
+        return sessions[index].id if 0 <= index < len(sessions) else None
+
+    exact = next((meta.id for meta in sm.list() if meta.id == value), None)
+    if exact:
+        return exact
+
+    matches = [meta.id for meta in sessions if _short_session_id(meta.id) == value]
+    return matches[0] if len(matches) == 1 else None
+
+
 async def handle_session(ctx: CommandContext) -> None:
     sm = ctx.session_manager
     if sm is None:
@@ -34,21 +59,25 @@ async def handle_session(ctx: CommandContext) -> None:
         return
 
     if sub == "list":
-        metas = sm.list()
+        metas = _saved_sessions(sm, limit=10)
         if not metas:
             ctx.ui.add_system_message("没有已保存的会话。")
             return
         lines: list[str] = ["会话列表："]
-        for m in metas[:10]:
+        for i, m in enumerate(metas, 1):
             ts = m.last_active.strftime("%Y-%m-%d %H:%M")
             title = m.title or "(未命名)"
-            lines.append(f"  {m.id}  {title}  [{m.message_count} msgs, {ts}]")
+            short_id = _short_session_id(m.id)
+            lines.append(
+                f"  {i}. {title}  ({m.message_count} msgs, {ts}, id: {short_id})"
+            )
+        lines.append("使用 /session resume <序号>，例如 /session resume 1")
         ctx.ui.add_system_message("\n".join(lines))
 
     elif sub == "resume":
         session_id = parts[1].strip() if len(parts) > 1 else ""
         if not session_id:
-            metas = sm.list()
+            metas = _saved_sessions(sm)
             if not metas:
                 ctx.ui.add_system_message("没有已保存的会话。")
                 return
@@ -56,15 +85,22 @@ async def handle_session(ctx: CommandContext) -> None:
             for i, m in enumerate(metas[:15], 1):
                 ts = m.last_active.strftime("%Y-%m-%d %H:%M")
                 title = m.title or "(未命名)"
-                lines.append(f"  {i}. [{m.id[:8]}]  {title}  ({m.message_count} msgs, {ts})")
+                # Avoid square brackets here: Rich/Textual may interpret a
+                # session id such as ``[session_]`` as markup and hide it.
+                short_id = _short_session_id(m.id)
+                lines.append(
+                    f"  {i}. {title}  ({m.message_count} msgs, {ts}, id: {short_id})"
+                )
             ctx.ui.add_system_message("\n".join(lines))
-            ctx.config["_resume_candidates"] = [m.id for m in metas[:15]]
             return
-        candidates = ctx.config.get("_resume_candidates", [])
-        if session_id.isdigit() and candidates:
-            idx = int(session_id) - 1
-            if 0 <= idx < len(candidates):
-                session_id = candidates[idx]
+        # CommandContext.config is rebuilt for every slash command, so a
+        # candidate list stored by the previous invocation is not persistent.
+        # Resolve numeric selections from the current sorted session list.
+        resolved_id = _resolve_session_id(sm, session_id)
+        if resolved_id is None:
+            ctx.ui.add_system_message(f"会话未找到或短 ID 不唯一: {session_id}")
+            return
+        session_id = resolved_id
         result = sm.resume(session_id)
         if result is None:
             ctx.ui.add_system_message(f"会话未找到: {session_id}")

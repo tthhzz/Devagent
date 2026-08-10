@@ -54,7 +54,9 @@ class SharedTaskStore:
             "next_id": self._next_id,
             "tasks": [t.to_dict() for t in self._tasks.values()],
         }
-        self._path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp = self._path.with_suffix(self._path.suffix + ".tmp")
+        temp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.replace(self._path)
 
     def create(
         self,

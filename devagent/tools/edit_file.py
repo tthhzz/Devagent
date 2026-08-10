@@ -34,10 +34,11 @@ class EditFile(Tool):
     category = "write"
 
 
-    def __init__(self, file_cache: FileCache | None = None, file_history: Any = None, file_state_cache: FileStateCache | None = None) -> None:
+    def __init__(self, file_cache: FileCache | None = None, file_history: Any = None, file_state_cache: FileStateCache | None = None, work_dir: str | None = None) -> None:
         self._cache = file_cache
         self.file_history = file_history
         self._state_cache = file_state_cache
+        self.work_dir = work_dir
 
 
     async def execute(self, params: Params) -> ToolResult:
@@ -45,6 +46,8 @@ class EditFile(Tool):
             self.file_history.track_edit(params.file_path)
 
         path = Path(params.file_path)
+        if self.work_dir and not path.is_absolute():
+            path = Path(self.work_dir) / path
         if not path.exists():
             return ToolResult(output=f"Error: file not found: {params.file_path}", is_error=True)
 

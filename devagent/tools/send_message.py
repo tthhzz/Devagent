@@ -99,10 +99,19 @@ class SendMessageTool(Tool):
             if team.lead_agent_id != self._from_agent_id:
                 member_ids.append(team.lead_agent_id)
             mailbox.broadcast(member_ids, msg, exclude=self._from_agent_id)
+            self._team_manager.record_event(
+                self._team_name,
+                "message_broadcast",
+                message_id=msg.id,
+                from_agent=msg.from_agent,
+                recipients=member_ids,
+                summary=p.summary,
+                message_type=p.message_type,
+            )
             self._wake_pane_members(team, member_ids)
             return ToolResult(output=f"Message broadcast to {len(member_ids)} teammates.")
 
-        target_id = registry.resolve(p.to)
+        target_id = team.lead_agent_id if p.to == "lead" else registry.resolve(p.to)
         if target_id is None:
             return ToolResult(
                 output=f"Cannot resolve recipient '{p.to}'. Check the name or agent ID.",
@@ -110,6 +119,16 @@ class SendMessageTool(Tool):
             )
 
         mailbox.write(target_id, msg)
+        self._team_manager.record_event(
+            self._team_name,
+            "message_sent",
+            message_id=msg.id,
+            from_agent=msg.from_agent,
+            to_agent=p.to,
+            target_id=target_id,
+            summary=p.summary,
+            message_type=p.message_type,
+        )
         self._wake_pane(target_id)
 
         return ToolResult(output=f"Message sent to '{p.to}'.")

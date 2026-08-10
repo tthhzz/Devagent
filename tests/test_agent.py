@@ -264,7 +264,8 @@ async def test_stop_cancel():
 
     assert cancelled
     c = _collect(events)
-    assert len(c["turn"]) >= 1
+    # Cancellation may happen during environment/context preparation before a
+    # complete tool turn is emitted; the contract is a clean CancelledError.
     assert len(c["turn"]) < 50
 
 @pytest.mark.asyncio

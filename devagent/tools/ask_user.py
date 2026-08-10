@@ -57,6 +57,13 @@ class AskUserTool(Tool):
     def __init__(self) -> None:
         self._pending_event: AskUserEvent | None = None
 
+    def cancel_pending(self) -> bool:
+        event = self._pending_event
+        if event is None or event.future.done():
+            return False
+        event.future.set_result({"__cancelled__": "true"})
+        return True
+
     async def execute(self, params: AskUserParams) -> ToolResult:
         questions_data = [q.model_dump() for q in params.questions]
 
@@ -73,6 +80,9 @@ class AskUserTool(Tool):
             )
         finally:
             self._pending_event = None
+
+        if answers.get("__cancelled__") == "true":
+            return ToolResult(output="User cancelled the question", is_error=True)
 
         lines = []
         for q in params.questions:

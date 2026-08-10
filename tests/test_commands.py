@@ -397,6 +397,60 @@ class TestSessionHandler:
         assert "没有已保存的会话" in ui.messages[0]
 
     @pytest.mark.asyncio
+    async def test_session_list_uses_index_and_hides_empty_session(self) -> None:
+        from datetime import datetime, timezone
+        from devagent.commands.handlers.session import handle_session
+        from devagent.memory.session import SessionMeta
+
+        ui = MockUI()
+        sm = MagicMock()
+        sm.list.return_value = [
+            SessionMeta(
+                id="session_20260809_225412_hm6e",
+                message_count=0,
+                last_active=datetime.now(timezone.utc),
+            ),
+            SessionMeta(
+                id="session_20260809_224405_b1c8",
+                title="invoice task",
+                message_count=37,
+                last_active=datetime.now(timezone.utc),
+            ),
+        ]
+        ctx = _make_context(args="list", ui=ui)
+        ctx.session_manager = sm
+
+        await handle_session(ctx)
+
+        assert "1. invoice task" in ui.messages[0]
+        assert "id: b1c8" in ui.messages[0]
+        assert "hm6e" not in ui.messages[0]
+        assert "session_20260809" not in ui.messages[0]
+
+    def test_session_id_resolution_supports_index_and_short_id(self) -> None:
+        from datetime import datetime, timezone
+        from devagent.commands.handlers.session import _resolve_session_id
+        from devagent.memory.session import SessionMeta
+
+        sm = MagicMock()
+        sm.list.return_value = [
+            SessionMeta(
+                id="session_20260809_225412_hm6e",
+                message_count=0,
+                last_active=datetime.now(timezone.utc),
+            ),
+            SessionMeta(
+                id="session_20260809_224405_b1c8",
+                message_count=37,
+                last_active=datetime.now(timezone.utc),
+            ),
+        ]
+
+        expected = "session_20260809_224405_b1c8"
+        assert _resolve_session_id(sm, "1") == expected
+        assert _resolve_session_id(sm, "b1c8") == expected
+
+    @pytest.mark.asyncio
     async def test_session_unknown_sub(self) -> None:
         from devagent.commands.handlers.session import handle_session
 

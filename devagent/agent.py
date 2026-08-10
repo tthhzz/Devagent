@@ -449,6 +449,7 @@ class Agent:
 
         memory_content = self.memory_manager.load() if self.memory_manager else ""
         conversation.inject_long_term_memory(self.instructions_content, memory_content)
+        deferred_tools_announced = False
 
         if self.hook_engine:
             ctx = self._build_hook_context("session_start")
@@ -513,13 +514,14 @@ class Agent:
                     )
 
             deferred_names = self.registry.get_deferred_tool_names()
-            if deferred_names:
+            if deferred_names and not deferred_tools_announced:
                 conversation.add_system_reminder(
                     "The following deferred tools are available via ToolSearch. "
                     "Their schemas are NOT loaded - use ToolSearch with "
                     'query "select:<name>[,<name>...]" to load tool schemas before calling them:\n'
                     + "\n".join(deferred_names)
                 )
+                deferred_tools_announced = True
 
             tools = self.registry.get_all_schemas(self.protocol)
 
@@ -822,6 +824,25 @@ class Agent:
                 is_unknown=False,
             )
 
+        if self.hook_engine:
+            hook_ctx = self._build_hook_context(
+                "pre_tool_use",
+                tool_name=tc.tool_name,
+                tool_args=tc.arguments,
+                file_path=self._infer_file_path(tc.arguments),
+            )
+            rejection = await self.hook_engine.run_pre_tool_hooks(hook_ctx)
+            if rejection is not None:
+                return _ToolExecResult(
+                    tool_id=tc.tool_id,
+                    tool_name=tc.tool_name,
+                    result=ToolResult(
+                        output=f"Hook rejected: {rejection.reason}", is_error=True
+                    ),
+                    elapsed=time.monotonic() - start,
+                    is_unknown=False,
+                )
+
         if self.permission_checker:
             decision = self.permission_checker.check(tool, tc.arguments)
             if decision.effect == "deny":
@@ -840,6 +861,15 @@ class Agent:
             result = ToolResult(output=f"Parameter validation error: {e}", is_error=True)
         except Exception as e:
             result = ToolResult(output=f"Tool execution error: {e}", is_error=True)
+
+        if self.hook_engine:
+            hook_ctx = self._build_hook_context(
+                "post_tool_use",
+                tool_name=tc.tool_name,
+                tool_args=tc.arguments,
+                file_path=self._infer_file_path(tc.arguments),
+            )
+            await self.hook_engine.run_hooks("post_tool_use", hook_ctx)
 
         self._snapshot_for_recovery(tc, result)
 
@@ -882,6 +912,21 @@ class Agent:
             elapsed = time.monotonic() - start
             yield result, elapsed, is_unknown
             return
+
+        if self.hook_engine:
+            hook_ctx = self._build_hook_context(
+                "pre_tool_use",
+                tool_name=tc.tool_name,
+                tool_args=tc.arguments,
+                file_path=self._infer_file_path(tc.arguments),
+            )
+            rejection = await self.hook_engine.run_pre_tool_hooks(hook_ctx)
+            if rejection is not None:
+                result = ToolResult(
+                    output=f"Hook rejected: {rejection.reason}", is_error=True
+                )
+                yield result, time.monotonic() - start, is_unknown
+                return
 
         # 权限检查
         if self.permission_checker:
@@ -938,6 +983,15 @@ class Agent:
             result = ToolResult(
                 output=f"Tool execution error: {e}", is_error=True
             )
+
+        if self.hook_engine:
+            hook_ctx = self._build_hook_context(
+                "post_tool_use",
+                tool_name=tc.tool_name,
+                tool_args=tc.arguments,
+                file_path=self._infer_file_path(tc.arguments),
+            )
+            await self.hook_engine.run_hooks("post_tool_use", hook_ctx)
 
         self._snapshot_for_recovery(tc, result)
 
@@ -1074,6 +1128,7 @@ class Agent:
         last_text = ""
 
         iteration = 0
+        deferred_tools_announced = False
         while True:
             iteration += 1
             if self.max_iterations > 0 and iteration > self.max_iterations:
@@ -1109,13 +1164,14 @@ class Agent:
                 conversation.inject_environment(env_context)
 
             deferred_names = self.registry.get_deferred_tool_names()
-            if deferred_names:
+            if deferred_names and not deferred_tools_announced:
                 conversation.add_system_reminder(
                     "The following deferred tools are available via ToolSearch. "
                     "Their schemas are NOT loaded - use ToolSearch with "
                     'query "select:<name>[,<name>...]" to load tool schemas before calling them:\n'
                     + "\n".join(deferred_names)
                 )
+                deferred_tools_announced = True
 
             # 压缩后或追加 deferred 提示后重新应用 budget（就地修改）
             _new_records = apply_tool_result_budget(

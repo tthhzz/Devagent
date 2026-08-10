@@ -588,6 +588,8 @@ class DevAgentApp(App):
         Binding("escape", "cancel", "Cancel", priority=True),
         Binding("shift+tab", "cycle_mode", "Cycle mode", priority=True),
         Binding("ctrl+o", "toggle_tool_blocks", "Toggle tools", priority=True),
+        Binding("pageup", "scroll_chat_up", "Scroll chat up", priority=True),
+        Binding("pagedown", "scroll_chat_down", "Scroll chat down", priority=True),
     ]
 
 
@@ -620,7 +622,10 @@ class DevAgentApp(App):
         self.file_cache = FileCache()
         self.client: LLMClient | None = None
         self.conversation = ConversationManager()
-        self.registry: ToolRegistry = create_default_registry(file_cache=self.file_cache)
+        self.registry: ToolRegistry = create_default_registry(
+            file_cache=self.file_cache,
+            work_dir=os.getcwd(),
+        )
         self.agent: Agent | None = None
         self.mcp_manager: MCPManager | None = None
         self._mcp_init_task: asyncio.Task[None] | None = None
@@ -891,7 +896,36 @@ class DevAgentApp(App):
             worktree_manager=self.worktree_manager,
             team_manager=self.team_manager,
         )
+        self.team_manager.set_retry_callback(agent_tool.retry_member)
+        self.team_manager.set_task_cancel_callback(self.task_manager.cancel)
         self.registry.register(agent_tool)
+
+        # Re-attach lead controls for teams restored from a previous process.
+        from devagent.tools.send_message import SendMessageTool
+        from devagent.tools.task_create import TaskCreateTool
+        from devagent.tools.task_get import TaskGetTool
+        from devagent.tools.task_list import TaskListTool
+        from devagent.tools.task_update import TaskUpdateTool
+        from devagent.tools.team_control import TeamControlTool
+        from devagent.tools.team_status import TeamStatusTool
+        self.registry.register(TeamStatusTool(self.team_manager))
+        self.registry.register(TeamControlTool(self.team_manager))
+        for restored_team_name in self.team_manager.list_teams():
+            self.registry.register(SendMessageTool(
+                self.team_manager,
+                restored_team_name,
+                self.agent.agent_id,
+                "lead",
+            ))
+            self.registry.register(TaskCreateTool(self.team_manager, restored_team_name, "lead"))
+            self.registry.register(TaskGetTool(self.team_manager, restored_team_name))
+            self.registry.register(TaskListTool(self.team_manager, restored_team_name))
+            self.registry.register(TaskUpdateTool(self.team_manager, restored_team_name))
+
+        # Persisted members left in running state by a prior process are marked
+        # interrupted by TeamManager and retried once in their existing
+        # worktree. This is scheduled after AgentTool is fully configured.
+        asyncio.create_task(self.team_manager.auto_retry_interrupted())
 
         team_create_tool = TeamCreateTool(
             team_manager=self.team_manager,
@@ -1211,6 +1245,14 @@ class DevAgentApp(App):
                 block._collapsed = not block._collapsed
                 block._render_done()
 
+    def action_scroll_chat_up(self) -> None:
+        """Scroll conversation history even while the editor has focus."""
+        self.query_one("#chat-area", VerticalScroll).scroll_page_up(animate=False)
+
+    def action_scroll_chat_down(self) -> None:
+        """Scroll conversation history even while the editor has focus."""
+        self.query_one("#chat-area", VerticalScroll).scroll_page_down(animate=False)
+
     def action_cancel(self) -> None:
         popup = self.query_one(CompletionPopup)
         if popup.is_visible:
@@ -1218,6 +1260,10 @@ class DevAgentApp(App):
             self.query_one("#chat-input", ChatInput).focus()
             return
         if self._agent_task and not self._agent_task.done():
+            ask_tool = self.registry.get("AskUserQuestion")
+            if isinstance(ask_tool, AskUserTool) and ask_tool.cancel_pending():
+                self._show_system_message("Question cancelled; task will continue with an error result")
+                return
             if self._subagent_task and not self._subagent_task.done():
                 task_id = self.task_manager.adopt_running(
                     self._subagent_task, "background task"

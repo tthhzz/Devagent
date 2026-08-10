@@ -161,6 +161,34 @@ devagent
 /session     管理会话
 ```
 
+## 长任务、联网资源与内置能力
+
+- `TaskCheckpoint` 将任务目标、已完成里程碑、下一步和产物原子写入 `.devagent/task-checkpoint.json`，重启后自动注入未完成任务状态；
+- `FetchURL` 读取公开 HTTP/HTTPS 文档，限制响应大小、重定向和私网地址，并将外部内容标记为不可信；
+- `DownloadResource` 仅允许下载到当前项目目录，支持 SHA-256 校验并返回来源、类型与哈希；
+- 内置 `long-task-research` 与 `fix-and-verify` 两个 Skill，分别约束长任务研究/资源获取流程和缺陷修复/验证流程；
+- 内置 `project-context` MCP Server，通过 stdio 提供项目结构概览和带文件来源的项目知识检索。
+
+多智能体可靠性边界：
+
+- teammate 的相对文件操作和 Bash cwd 强制绑定到分配的 Git Worktree；即使使用 `bypassPermissions`，也不能绕过 teammate 路径沙箱；
+- teammate 完成后校验实际仓库根目录、分支和 HEAD，防止把子任务提交到主工作区；
+- Lead 创建 Team 后可直接使用 `SendMessage`、`TeamStatus` 和 `TeamControl` 查询、停止或重试成员；
+- 进程重启时将遗留的 in-process `running/idle` 成员标记为 `interrupted`，并在原 Worktree 自动重试一次；
+- Team、Mailbox 和任务板采用原子保存，审计事件写入 `.devagent/runs/<team>/events.jsonl`；删除 Team 前会归档配置、消息和任务状态；
+- `TaskCheckpoint` 区分 `in_progress`、`completed`、`completed_with_degradation`、`failed` 和 `interrupted`，终态更新不会清空已有目标。
+
+内置 MCP 配置：
+
+```yaml
+mcp_servers:
+  - name: project-context
+    command: python
+    args: ["-m", "devagent.mcp.project_context_server"]
+```
+
+联网下载不会自动执行远程脚本。涉及外部内容时仍需遵守权限规则，并将远程文本视为可能包含 Prompt Injection 的不可信输入。
+
 ## 测试
 
 ```bash
@@ -186,7 +214,7 @@ uv run pytest -q
 - 建立可复现的编码任务 Benchmark 与运行追踪；
 - 增加 OpenTelemetry Trace、成本和延迟分析；
 - 将本地命令执行迁移到可销毁的容器沙盒；
-- 增加 checkpoint、重试和进程故障后的持久化恢复；
+- 将当前本地中断检测与单次自动重试升级为持久任务队列和跨机器调度；
 - 接入 GitHub Issue/PR/CI，形成任务到 PR 的交付链路；
 - 补充 Prompt Injection、MCP 工具投毒和密钥泄漏防护。
 

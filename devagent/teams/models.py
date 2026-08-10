@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -30,6 +31,15 @@ class TeammateInfo:
     backend_type: str  # BackendType value
     is_active: bool | None = None
     progress: Optional[TeammateProgress] = None
+    status: str = "running"
+    task_id: str = ""
+    prompt: str = ""
+    branch: str = ""
+    base_commit: str = ""
+    head_commit: str = ""
+    retry_count: int = 0
+    last_error: str = ""
+    updated_at: str = ""
 
     def to_dict(self) -> dict:
         # Exclude progress (runtime-only, contains threading.Lock)
@@ -41,6 +51,15 @@ class TeammateInfo:
             "worktree_path": self.worktree_path,
             "backend_type": self.backend_type,
             "is_active": self.is_active,
+            "status": self.status,
+            "task_id": self.task_id,
+            "prompt": self.prompt,
+            "branch": self.branch,
+            "base_commit": self.base_commit,
+            "head_commit": self.head_commit,
+            "retry_count": self.retry_count,
+            "last_error": self.last_error,
+            "updated_at": self.updated_at,
         }
 
     @classmethod
@@ -61,6 +80,7 @@ class AgentTeam:
     members: list[TeammateInfo] = field(default_factory=list)
     config_path: str = ""
     description: str = ""
+    repo_root: str = ""
 
     def get_member(self, name: str) -> TeammateInfo | None:
         for m in self.members:
@@ -85,6 +105,7 @@ class AgentTeam:
         if member is None:
             return False
         member.is_active = is_active
+        member.updated_at = datetime.now(timezone.utc).isoformat()
         return True
 
     def all_idle(self) -> bool:
@@ -101,6 +122,7 @@ class AgentTeam:
             "members": [m.to_dict() for m in self.members],
             "config_path": self.config_path,
             "description": self.description,
+            "repo_root": self.repo_root,
         }
 
 
@@ -113,12 +135,15 @@ class AgentTeam:
             members=members,
             config_path=data.get("config_path", ""),
             description=data.get("description", ""),
+            repo_root=data.get("repo_root", ""),
         )
 
     def save(self) -> None:
         path = Path(self.config_path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+        temp = path.with_suffix(path.suffix + ".tmp")
+        temp.write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.replace(path)
 
     @classmethod
     def load(cls, config_path: str) -> AgentTeam:

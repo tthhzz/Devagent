@@ -6,8 +6,10 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shlex
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
@@ -126,8 +128,46 @@ class Bash(Tool):
     sandbox: Sandbox | None = None
     sandbox_config: SandboxConfig | None = None
 
+    def __init__(
+        self,
+        work_dir: str | None = None,
+        protected_roots: list[str] | None = None,
+    ) -> None:
+        self.work_dir = work_dir
+        self.protected_roots = [Path(p).resolve() for p in (protected_roots or [])]
+
+    def _workspace_violation(self, command: str) -> str | None:
+        """Reject explicit escapes from a teammate's assigned workspace.
+
+        This is a guardrail for platforms without an OS filesystem sandbox. It
+        deliberately rejects directory-changing traversal and references to a
+        protected parent repository. Commands still execute with ``cwd`` fixed
+        to the assigned worktree.
+        """
+        if not self.work_dir:
+            return None
+        root = Path(self.work_dir).resolve()
+        normalized = command.replace("/", "\\").lower()
+        root_text = str(root).replace("/", "\\").lower()
+        for protected in self.protected_roots:
+            protected_text = str(protected).replace("/", "\\").lower()
+            if protected_text in normalized and root_text not in normalized:
+                return f"command references protected repository outside worktree: {protected}"
+
+        # Shell-local cwd changes are allowed only when the destination stays
+        # inside the worktree. Reject parent traversal and git -C escapes.
+        if re.search(r"(?i)(?:^|[;&|]\s*)(?:cd|chdir|pushd|set-location)\s+(?:/d\s+)?[\"']?\.\.(?:[\\/\"']|\s|$)", command):
+            return "parent-directory traversal is not allowed for teammates"
+        if re.search(r"(?i)\bgit\s+-C\s+[\"']?\.\.(?:[\\/\"']|\s|$)", command):
+            return "git -C may not escape the assigned worktree"
+        return None
+
     async def execute(self, params: Params) -> ToolResult:
         timeout = min(params.timeout, MAX_TIMEOUT)
+
+        violation = self._workspace_violation(params.command)
+        if violation:
+            return ToolResult(output=f"Worktree isolation denied: {violation}", is_error=True)
 
         # 如果启用了 OS 沙箱，将命令包装为沙箱内执行
         actual_command = params.command

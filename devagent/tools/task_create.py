@@ -55,6 +55,14 @@ class TaskCreateTool(Tool):
             blocked_by=p.blocked_by,
             created_by=self._agent_name,
         )
+        self._team_manager.record_event(
+            self._team_name,
+            "task_created",
+            task_id=task.id,
+            title=task.title,
+            assignee=task.assignee,
+            created_by=task.created_by,
+        )
 
         return ToolResult(
             output=(

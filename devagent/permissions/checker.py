@@ -33,6 +33,7 @@ class PermissionChecker:
         rule_engine: RuleEngine,
         mode: PermissionMode = PermissionMode.DEFAULT,
         sandbox_enabled: bool = False,
+        enforce_path_sandbox: bool = False,
     ) -> None:
         self.detector = detector
         self.sandbox = sandbox
@@ -41,6 +42,7 @@ class PermissionChecker:
         self.plan_file_path: str = ""
         # OS 级沙箱是否启用（开启后命令类工具可自动放行，因为内核会兜底）
         self.sandbox_enabled = sandbox_enabled
+        self.enforce_path_sandbox = enforce_path_sandbox
         # Layer 4b: 会话级 allow-always 集合（内存中，不持久化）
         # 存放格式为 "ToolName:pattern"，用户选择 "don't ask again" 时记录
         self._session_allowed: set[str] = set()
@@ -128,8 +130,11 @@ class PermissionChecker:
         # Layer 2: 路径沙箱（仅文件类工具）
         if tool.category in ("read", "write") and content:
             ok, reason = self.sandbox.check(content)
-            if not ok and self.mode != PermissionMode.BYPASS:
-                return Decision(effect="ask", reason=f"路径沙箱拦截: {reason}")
+            if not ok:
+                if self.enforce_path_sandbox:
+                    return Decision(effect="deny", reason=f"强制路径沙箱拦截: {reason}")
+                if self.mode != PermissionMode.BYPASS:
+                    return Decision(effect="ask", reason=f"路径沙箱拦截: {reason}")
 
         # Layer 3: 规则引擎匹配
         rule_result = self.rule_engine.evaluate(tool.name, content)

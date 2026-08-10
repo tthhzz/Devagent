@@ -16,9 +16,14 @@ providers:
 permission_mode: default
 
 mcp_servers:
-  - name: context7
-    command: npx
-    args: ["-y", "@upstash/context7-mcp"]
+  - name: project-context
+    command: python
+    args: ["-m", "devagent.mcp.project_context_server"]
+
+  # Optional external documentation server (requires Node.js and network):
+  # - name: context7
+  #   command: npx
+  #   args: ["-y", "@upstash/context7-mcp"]
 
   # Streamable HTTP example (2025-03-26 spec, default when url is set):
   # - name: my-http-mcp

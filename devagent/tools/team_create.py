@@ -99,6 +99,31 @@ class TeamCreateTool(Tool):
         except Exception as e:
             return ToolResult(output=f"Failed to create team: {e}", is_error=True)
 
+        # The lead must be able to communicate with, inspect, stop and retry
+        # teammates. Register these controls as soon as a team exists.
+        from devagent.tools.send_message import SendMessageTool
+        from devagent.tools.task_create import TaskCreateTool
+        from devagent.tools.task_get import TaskGetTool
+        from devagent.tools.task_list import TaskListTool
+        from devagent.tools.task_update import TaskUpdateTool
+        from devagent.tools.team_control import TeamControlTool
+        from devagent.tools.team_status import TeamStatusTool
+
+        self._parent_agent.registry.register(
+            SendMessageTool(
+                self._team_manager,
+                team.name,
+                self._parent_agent.agent_id,
+                "lead",
+            )
+        )
+        self._parent_agent.registry.register(TeamStatusTool(self._team_manager))
+        self._parent_agent.registry.register(TeamControlTool(self._team_manager))
+        self._parent_agent.registry.register(TaskCreateTool(self._team_manager, team.name, "lead"))
+        self._parent_agent.registry.register(TaskGetTool(self._team_manager, team.name))
+        self._parent_agent.registry.register(TaskListTool(self._team_manager, team.name))
+        self._parent_agent.registry.register(TaskUpdateTool(self._team_manager, team.name))
+
         coordinator_note = ""
         from devagent.teams.coordinator import is_coordinator_mode
         if is_coordinator_mode(self._enable_coordinator_mode):

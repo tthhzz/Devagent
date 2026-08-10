@@ -9,6 +9,7 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import Static
+from rich.markup import escape
 
 from devagent.agent import PermissionResponse
 
@@ -56,8 +57,14 @@ class InlinePermissionWidget(Vertical, can_focus=True):
 
     def _build_content(self) -> str:
         lines = []
-        lines.append(f"\n  [bold yellow]{self._tool_name} command[/bold yellow]\n")
-        lines.append(f"    {self._description}\n")
+        # Tool descriptions contain user/model-controlled values such as URLs,
+        # glob patterns and list representations. Escape them before embedding
+        # in Rich markup; otherwise values like ``[https://...]`` are parsed as
+        # tags and can crash the entire Textual app with MarkupError.
+        tool_name = escape(self._tool_name)
+        description = escape(self._description)
+        lines.append(f"\n  [bold yellow]{tool_name} command[/bold yellow]\n")
+        lines.append(f"    {description}\n")
         lines.append("  [dim]This command requires approval[/dim]\n")
         lines.append("  Do you want to proceed?\n")
 

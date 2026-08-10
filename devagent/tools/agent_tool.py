@@ -280,7 +280,11 @@ class AgentTool(Tool):
 
         return ToolResult(output=result_text or "(sub-agent returned no output)")
 
-    async def _execute_as_teammate(self, p: AgentToolParams) -> ToolResult:
+    async def _execute_as_teammate(
+        self,
+        p: AgentToolParams,
+        reuse_member: Any = None,
+    ) -> ToolResult:
         if self._team_manager is None:
             return ToolResult(output="TeamManager not configured.", is_error=True)
         if self._worktree_manager is None:
@@ -352,10 +356,20 @@ class AgentTool(Tool):
 
         # 2. 创建 worktree
         wt_name = f"team-{p.team_name}/{teammate_name}"
-        try:
-            wt = await self._worktree_manager.create(wt_name, "HEAD")
-        except Exception as e:
-            return ToolResult(output=f"Failed to create worktree for teammate: {e}", is_error=True)
+        if reuse_member is not None:
+            from devagent.worktree.models import Worktree
+            wt = Worktree(
+                name=wt_name,
+                path=reuse_member.worktree_path,
+                branch=reuse_member.branch,
+                based_on=reuse_member.base_commit or "HEAD",
+                head_commit=reuse_member.head_commit or reuse_member.base_commit,
+            )
+        else:
+            try:
+                wt = await self._worktree_manager.create(wt_name, "HEAD")
+            except Exception as e:
+                return ToolResult(output=f"Failed to create worktree for teammate: {e}", is_error=True)
 
         # 3. 选择 LLM
         client = self._select_llm(p, definition)
@@ -389,6 +403,8 @@ class AgentTool(Tool):
             agent_name=teammate_name,
             backend_type=backend.value,
             definition=definition,
+            worktree_path=wt.path,
+            parent_repo_path=self._parent_agent.work_dir,
         )
         _tm_tools = [t.name for t in teammate_registry.list_tools()]
         log.info("[teammate] result_tools=%d names=%s", len(_tm_tools), _tm_tools)
@@ -398,9 +414,10 @@ class AgentTool(Tool):
 
         checker = PermissionChecker(
             detector=DangerousCommandDetector(),
-            sandbox=PathSandbox(wt.path),
+            sandbox=PathSandbox(wt.path, allow_temp=False),
             rule_engine=RuleEngine(),
             mode=PermissionMode.BYPASS,
+            enforce_path_sandbox=True,
         )
 
         sub_agent = AgentClass(
@@ -431,6 +448,12 @@ class AgentTool(Tool):
             worktree_path=wt.path,
             backend_type=backend.value,
             is_active=True,
+            status="running",
+            prompt=p.prompt,
+            branch=wt.branch,
+            base_commit=wt.head_commit,
+            head_commit=wt.head_commit,
+            retry_count=getattr(reuse_member, "retry_count", 0),
         )
         self._team_manager.register_member(p.team_name, member)
 
@@ -447,6 +470,9 @@ class AgentTool(Tool):
             name=teammate_name,
             fork_conversation=conversation if is_fork else None,
         )
+        self._team_manager.update_member(
+            p.team_name, teammate_name, task_id=task_id, status="running"
+        )
 
         return ToolResult(
             output=(
@@ -458,6 +484,22 @@ class AgentTool(Tool):
                 f"The system will notify when it completes."
             )
         )
+
+    async def retry_member(self, team_name: str, member: Any) -> ToolResult:
+        """Restart an interrupted teammate in its existing worktree."""
+        retry_name = f"{member.name}-retry{member.retry_count}"
+        prompt = (
+            "You are resuming an interrupted team task. Inspect the existing "
+            "worktree and git status first, continue idempotently, and do not "
+            "repeat completed commits.\n\nOriginal task:\n" + member.prompt
+        )
+        params = AgentToolParams(
+            team_name=team_name,
+            name=retry_name,
+            prompt=prompt,
+            description=f"Automatic retry of interrupted teammate {member.name}",
+        )
+        return await self._execute_as_teammate(params, reuse_member=member)
 
 
     def _spawn_pane_teammate(

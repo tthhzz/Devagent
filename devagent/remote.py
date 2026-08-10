@@ -248,7 +248,7 @@ class RemoteServer:
         client = create_client(provider)
 
         # 工具注册表
-        self.registry = create_default_registry()
+        self.registry = create_default_registry(work_dir=work_dir)
         self.registry.register(ToolSearchTool(self.registry, protocol=provider.protocol))
 
         # Skill 加载

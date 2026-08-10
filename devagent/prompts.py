@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import platform
 import subprocess
+from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -383,6 +384,23 @@ def build_environment_context(
     if skill_catalog:
         parts.append("")
         parts.append(skill_catalog)
+
+    checkpoint = Path(work_dir) / ".devagent" / "task-checkpoint.json"
+    if checkpoint.is_file():
+        try:
+            content = checkpoint.read_text(encoding="utf-8")
+            if (
+                '"status": "in_progress"' in content
+                or '"status": "interrupted"' in content
+            ):
+                parts.extend([
+                    "",
+                    "# Active Task Checkpoint",
+                    "Resume this task from the persisted state before starting unrelated work:",
+                    content,
+                ])
+        except OSError:
+            pass
 
     # active_skills 不再注入 env context —— Skill 内容作为普通消息注入一次到对话历史，
     # 随对话自然推远，auto-compact 时会被摘要。
