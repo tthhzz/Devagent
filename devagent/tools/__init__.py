@@ -147,6 +147,7 @@ def create_default_registry(
     work_dir: str = ".",
 ) -> ToolRegistry:
     from devagent.tools.bash import Bash
+    from devagent.tools.code_symbols import CodeSymbols
     from devagent.tools.edit_file import EditFile
     from devagent.tools.file_state_cache import FileStateCache
     from devagent.tools.glob import Glob
@@ -165,6 +166,7 @@ def create_default_registry(
     registry.register(Bash(work_dir=work_dir))
     registry.register(Glob(work_dir=work_dir))
     registry.register(Grep(work_dir=work_dir))
+    registry.register(CodeSymbols(work_dir=work_dir))
     registry.register(FetchURL())
     registry.register(DownloadResource(work_dir))
     registry.register(TaskCheckpoint(work_dir))
