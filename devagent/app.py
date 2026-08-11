@@ -7,7 +7,9 @@ from __future__ import annotations
 import asyncio
 import os
 import random
+import re
 import time as _time
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +95,10 @@ from devagent.worktree.manager import WorktreeManager
 from devagent.commands.handlers.worktree import create_worktree_command
 from devagent.teammate_tree import TeammateTree
 
-import re
+try:
+    DEVAGENT_VERSION = version("devagent")
+except PackageNotFoundError:
+    DEVAGENT_VERSION = "0.2.0"
 
 MAX_TRUNCATED_LINES = 20
 MAX_AT_REF_BYTES = 10240
@@ -670,7 +675,7 @@ class DevAgentApp(App):
     def _make_banner(model: str = "", work_dir: str = "") -> RichText:
         t = RichText()
         t.append(" /\\_/\\    ", style="bold color(99)")
-        t.append("DevAgent v0.1.0\n", style="color(242)")
+        t.append(f"DevAgent v{DEVAGENT_VERSION}\n", style="color(242)")
         t.append("( o.o )   ", style="bold color(99)")
         t.append(f"{model}\n" if model else "\n", style="color(242)")
         t.append(" > ^ <    ", style="bold color(99)")
