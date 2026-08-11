@@ -6,6 +6,11 @@ config.yaml
 .devagent/*
 !.devagent/config.yaml.example
 
+# Generated symbol indexes and optional in-repository benchmark output
+.devagent/cache/
+benchmark-results/
+devagent-benchmark-results/
+
 # Local design and publishing notes
 docs/
 

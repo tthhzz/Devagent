@@ -1,0 +1,98 @@
+[
+  {
+    "id": "feature-tax",
+    "category": "feature",
+    "level": "L1",
+    "parallelizable": false,
+    "timeout_seconds": 300,
+    "prompt": "Implement the tax calculation feature described in README.md. Inspect the repository, make the smallest compatible change, add or update tests, run the focused tests and then the full unittest suite. Do not only describe code: modify the files and verify the result."
+  },
+  {
+    "id": "feature-inventory",
+    "category": "feature",
+    "level": "L2",
+    "parallelizable": true,
+    "timeout_seconds": 420,
+    "prompt": "Implement atomic batch inventory reservation exactly as specified in README.md. Preserve existing APIs, add tests, and run the complete unittest suite. Make real file changes and leave the repository in a verified state."
+  },
+  {
+    "id": "feature-config",
+    "category": "feature",
+    "level": "L2",
+    "parallelizable": true,
+    "timeout_seconds": 420,
+    "prompt": "Implement environment-variable overrides for AppConfig according to README.md. Keep backward compatibility, validate invalid values, add tests, and run all tests. Work directly in the current repository."
+  },
+  {
+    "id": "feature-retry",
+    "category": "feature",
+    "level": "L2",
+    "parallelizable": true,
+    "timeout_seconds": 420,
+    "prompt": "Implement the deterministic retry schedule API specified in README.md. Follow the stated validation and cap rules, add tests, and run the full unittest suite. Modify actual files rather than returning snippets."
+  },
+  {
+    "id": "bug-rounding",
+    "category": "bugfix",
+    "level": "L1",
+    "parallelizable": false,
+    "timeout_seconds": 300,
+    "prompt": "Fix the monetary rounding defect described in README.md. First reproduce it with a regression test, make the smallest fix, and run the full unittest suite. Preserve public function signatures."
+  },
+  {
+    "id": "bug-pagination",
+    "category": "bugfix",
+    "level": "L1",
+    "parallelizable": false,
+    "timeout_seconds": 300,
+    "prompt": "Fix all pagination boundary defects described in README.md. Add regression tests before or alongside the minimal implementation change, then run the complete unittest suite."
+  },
+  {
+    "id": "bug-cache",
+    "category": "bugfix",
+    "level": "L2",
+    "parallelizable": true,
+    "timeout_seconds": 420,
+    "prompt": "Diagnose and fix the cache expiration bug in README.md. The solution must be deterministically testable without sleeping. Add regression tests and run the full suite."
+  },
+  {
+    "id": "bug-csv",
+    "category": "bugfix",
+    "level": "L2",
+    "parallelizable": false,
+    "timeout_seconds": 360,
+    "prompt": "Fix CSV parsing for quoted commas and escaped quotes as required by README.md. Use the standard library, preserve the public API, add regression tests, and run all tests."
+  },
+  {
+    "id": "tests-slug",
+    "category": "test",
+    "level": "L1",
+    "parallelizable": false,
+    "timeout_seconds": 300,
+    "prompt": "Add a thorough unittest test module for the slugify contract in README.md. Do not change production code. Cover every listed normal and edge case and run the full suite."
+  },
+  {
+    "id": "tests-rate-limit",
+    "category": "test",
+    "level": "L2",
+    "parallelizable": false,
+    "timeout_seconds": 360,
+    "prompt": "Complete the missing unittest coverage for the RateLimiter contract in README.md. Do not modify production code and do not use real sleeps. Run the full suite."
+  },
+  {
+    "id": "tests-parser",
+    "category": "test",
+    "level": "L1",
+    "parallelizable": false,
+    "timeout_seconds": 300,
+    "prompt": "Write comprehensive unittest coverage for parse_assignment based on README.md. Production code must remain unchanged. Cover valid input and all specified invalid forms, then run all tests."
+  },
+  {
+    "id": "tests-deps",
+    "category": "test",
+    "level": "L2",
+    "parallelizable": false,
+    "timeout_seconds": 360,
+    "prompt": "Add comprehensive unittest coverage for dependency ordering according to README.md. Do not edit production code. Cover deterministic order, missing dependencies and cycles, and run the full suite."
+  }
+]

@@ -49,6 +49,12 @@ def main() -> None:
         help="Output format for -p mode: 'text' (default) prints final text, 'stream-json' emits NDJSON events",
     )
     parser.add_argument(
+        "--max-turns",
+        type=int,
+        default=0,
+        help="Maximum agent loop iterations in non-interactive -p mode (0 means unlimited)",
+    )
+    parser.add_argument(
         "--remote",
         action="store_true",
         default=False,
@@ -75,7 +81,11 @@ def main() -> None:
 
     if args.p is not None:
         output_format = getattr(args, "output_format", "text")
-        asyncio.run(_run_prompt(config, permission_mode, hook_engine, args.p, output_format))
+        if args.max_turns < 0:
+            parser.error("--max-turns must be >= 0")
+        asyncio.run(_run_prompt(
+            config, permission_mode, hook_engine, args.p, output_format, args.max_turns
+        ))
         return
 
     # Remote 模式：启动 WebSocket 服务器，浏览器访问 http://localhost:18888
@@ -117,7 +127,14 @@ def main() -> None:
     app.run(mouse=True)
 
 
-async def _run_prompt(config, permission_mode, hook_engine, prompt: str, output_format: str = "text") -> None:
+async def _run_prompt(
+    config,
+    permission_mode,
+    hook_engine,
+    prompt: str,
+    output_format: str = "text",
+    max_turns: int = 0,
+) -> None:
     from devagent.agent import (
         Agent,
         CompactNotification,
@@ -221,6 +238,7 @@ async def _run_prompt(config, permission_mode, hook_engine, prompt: str, output_
         instructions_content=instructions,
         memory_manager=memory_manager,
         hook_engine=hook_engine,
+        max_iterations=max_turns,
     )
     load_skill_tool.set_agent(agent)
     catalog = skill_loader.get_catalog()
